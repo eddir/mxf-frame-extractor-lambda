@@ -1,94 +1,51 @@
-import os
+"""
+Entry point for the MXF Frame Extractor.
 
-import boto3
-from dotenv import load_dotenv
+Usage:
+    python main.py                    # Uses VIDEO_URL from environment
+    # Lambda via API Gateway HTTP:    # video_url overridden from GET param
+    #   ?video_url=s3://bucket/video.mxf   or   ?url=s3://bucket/video.mxf
 
-load_dotenv()
+Environment variables (see .env.example):
+    REGION, MEDIACONVERT_ENDPOINT, ROLE_ARN
+    VIDEO_URL, OUTPUT_S3
+    START_TIMECODE, END_TIMECODE
+"""
 
-REGION = os.getenv("REGION")
-MEDIACONVERT_ENDPOINT = os.getenv("MEDIACONVERT_ENDPOINT")
-ROLE_ARN = os.getenv("ROLE_ARN")
-VIDEO_URL = os.getenv("VIDEO_URL")
-OUTPUT_S3 = os.getenv("OUTPUT_S3")
-START_TIMECODE = os.getenv("START_TIMECODE")
-END_TIMECODE = os.getenv("END_TIMECODE")
+import json
+from typing import Any
 
-client = boto3.client(
-    "mediaconvert",
-    region_name=REGION,
-    endpoint_url=MEDIACONVERT_ENDPOINT
-)
+from src.config import AppConfig
+from src.pipeline import MediaExtractionPipeline
 
-job = client.create_job(
-    Role=ROLE_ARN,
-    Settings={
-        "Inputs": [
-            {
-                "FileInput": VIDEO_URL,
-                "TimecodeSource": "ZEROBASED",
-                "InputClippings": [
-                    {
-                        "StartTimecode": START_TIMECODE,
-                        "EndTimecode": END_TIMECODE
-                    }
-                ]
-            }
-        ],
-        "OutputGroups": [
-            {
-                "Name": "File Group",
-                "OutputGroupSettings": {
-                    "Type": "FILE_GROUP_SETTINGS",
-                    "FileGroupSettings": {
-                        "Destination": OUTPUT_S3
-                    }
-                },
-                "Outputs": [
-                    {
-                        "ContainerSettings": {
-                            "Container": "MP4"
-                        },
-                        "VideoDescription": {
-                            "CodecSettings": {
-                                "Codec": "H_264",
-                                "H264Settings": {
-                                    "Bitrate": 500000,
-                                    "RateControlMode": "CBR"
-                                }
-                            }
-                        }
-                    }
-                ]
-            },
 
-            # 2) FRAME CAPTURE (JPEG)
-            {
-                "Name": "Frame Capture",
-                "OutputGroupSettings": {
-                    "Type": "FILE_GROUP_SETTINGS",
-                    "FileGroupSettings": {
-                        "Destination": OUTPUT_S3
-                    }
-                },
-                "Outputs": [
-                    {
-                        "ContainerSettings": {
-                            "Container": "RAW"
-                        },
-                        "VideoDescription": {
-                            "CodecSettings": {
-                                "Codec": "FRAME_CAPTURE",
-                                "FrameCaptureSettings": {
-                                    "MaxCaptures": 1,
-                                    "Quality": 90
-                                }
-                            }
-                        }
-                    }
-                ]
-            }
-        ]
+def _run_pipeline(config: AppConfig) -> dict[str, Any]:
+    pipeline = MediaExtractionPipeline(config=config)
+    result = pipeline.run()
+    return {
+        "job_id": result.job_id or None,
+        "status": result.status,
+        "skipped": result.skipped,
+        "output_s3": result.output_s3_prefix,
+        "output_files": result.output_files or [],
     }
-)
 
-print("Job ID:", job["Job"]["Id"])
+
+def main() -> None:
+    config = AppConfig.from_env()
+    output = _run_pipeline(config)
+    print(json.dumps(output, indent=2))
+
+
+def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    config = AppConfig.from_event(event)
+    output = _run_pipeline(config)
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json"},
+        "body": json.dumps(output, indent=2),
+    }
+
+
+if __name__ == "__main__":
+    main()
