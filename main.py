@@ -1,22 +1,17 @@
+import os
+
 import boto3
+from dotenv import load_dotenv
 
-# s3_url = "https://web-download.s3.amazonaws.com/Sample%20Footage/nanoFlash/720p24_I_422_180Mbps_25s.mxf"
-s3_url = "http://download.opencontent.netflix.com.s3.amazonaws.com/SolLevante/imf/SolLevante_IMF_DolbyVision_PQP3D65_UHD_24fps/VIDEO_e4da5fcd-5ffc-4713-bcdd-95ea579d790b.mxf"
-output_path = "frame_100.jpg"
+load_dotenv()
 
-REGION = "eu-central-1"
-MEDIACONVERT_ENDPOINT = "https://mediaconvert.eu-central-1.amazonaws.com"
-
-ROLE_ARN = "arn:aws:iam::379621104655:role/mxf-frame-extractor"
-
-VIDEO_URL = "http://download.opencontent.netflix.com.s3.amazonaws.com/SolLevante/imf/SolLevante_IMF_DolbyVision_PQP3D65_UHD_24fps/VIDEO_e4da5fcd-5ffc-4713-bcdd-95ea579d790b.mxf"
-OUTPUT_S3 = "s3://aws.rostkov.me/previews/"
-
-FPS = 25
-FRAME_NUMBER = 100
-
-START_TIMECODE = "00:00:03:24"
-END_TIMECODE   = "00:00:04:00"
+REGION = os.getenv("REGION")
+MEDIACONVERT_ENDPOINT = os.getenv("MEDIACONVERT_ENDPOINT")
+ROLE_ARN = os.getenv("ROLE_ARN")
+VIDEO_URL = os.getenv("VIDEO_URL")
+OUTPUT_S3 = os.getenv("OUTPUT_S3")
+START_TIMECODE = os.getenv("START_TIMECODE")
+END_TIMECODE = os.getenv("END_TIMECODE")
 
 client = boto3.client(
     "mediaconvert",
@@ -40,6 +35,33 @@ job = client.create_job(
             }
         ],
         "OutputGroups": [
+            {
+                "Name": "File Group",
+                "OutputGroupSettings": {
+                    "Type": "FILE_GROUP_SETTINGS",
+                    "FileGroupSettings": {
+                        "Destination": OUTPUT_S3
+                    }
+                },
+                "Outputs": [
+                    {
+                        "ContainerSettings": {
+                            "Container": "MP4"
+                        },
+                        "VideoDescription": {
+                            "CodecSettings": {
+                                "Codec": "H_264",
+                                "H264Settings": {
+                                    "Bitrate": 500000,
+                                    "RateControlMode": "CBR"
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
+
+            # 2) FRAME CAPTURE (JPEG)
             {
                 "Name": "Frame Capture",
                 "OutputGroupSettings": {

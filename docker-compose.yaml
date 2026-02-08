@@ -4,7 +4,9 @@ services:
   app:
     build: .
     container_name: python-ffmpeg
+    env_file: .env
     volumes:
       - .:/app
+      - ~/.aws:/root/.aws
     working_dir: /app
     command: python main.py
