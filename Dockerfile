@@ -11,4 +11,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-CMD ["python", "main.py"]
+ENTRYPOINT ["/usr/local/bin/python", "-m", "awslambdaric"]
+CMD ["main.lambda_handler"]
